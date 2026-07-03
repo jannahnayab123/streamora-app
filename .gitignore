@@ -1,0 +1,11 @@
+node_modules
+dist
+
+# Capacitor / Android build outputs (source is committed, builds are not)
+android/app/build/
+android/build/
+android/.gradle/
+android/captures/
+android/local.properties
+*.apk
+.DS_Store

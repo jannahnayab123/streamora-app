@@ -2,10 +2,9 @@ import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Bell, Search, Play, Plus, Info, ChevronRight } from 'lucide-react';
 import { ContentRail } from './ContentRail';
-import {
-  HERO_ITEMS, TRENDING, CONTINUE_WATCHING, NEW_RELEASES, TOP_RATED,
-  type ContentItem,
-} from './streamora-data';
+import { type ContentItem } from './streamora-data';
+import { getCategoryData, type HomeData } from '../api';
+import { getHistory } from '../supabase';
 
 const CATEGORIES = ['For You', 'Movies', 'Series', 'Anime', 'Live'];
 
@@ -17,16 +16,64 @@ interface HomeScreenProps {
 export function HomeScreen({ onSelect, onSearch }: HomeScreenProps) {
   const [heroIdx, setHeroIdx] = useState(0);
   const [activeCat, setActiveCat] = useState(0);
+  const [data, setData] = useState<HomeData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [continueItems, setContinueItems] = useState<ContentItem[]>([]);
   const intervalRef = useRef<ReturnType<typeof setInterval>>();
 
+  // Real "Continue Watching" from the signed-in user's history.
   useEffect(() => {
-    intervalRef.current = setInterval(() => {
-      setHeroIdx(i => (i + 1) % HERO_ITEMS.length);
-    }, 4500);
-    return () => clearInterval(intervalRef.current);
+    getHistory(12).then(setContinueItems).catch(() => setContinueItems([]));
   }, []);
 
-  const hero = HERO_ITEMS[heroIdx];
+  useEffect(() => {
+    let alive = true;
+    if (!data) setLoading(true);
+    setHeroIdx(0);
+    getCategoryData(CATEGORIES[activeCat])
+      .then(d => { if (alive) { setData(d); setLoading(false); } })
+      .catch(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCat]);
+
+  const heroItems = data?.hero ?? [];
+
+  useEffect(() => {
+    if (heroItems.length < 2) return;
+    intervalRef.current = setInterval(() => {
+      setHeroIdx(i => (i + 1) % heroItems.length);
+    }, 4500);
+    return () => clearInterval(intervalRef.current);
+  }, [heroItems.length]);
+
+  if (loading) {
+    return (
+      <div style={{ position: 'absolute', inset: 0, background: '#090B10', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '16px' }}>
+        <div style={{ width: '44px', height: '44px', borderRadius: '14px', background: 'linear-gradient(135deg, #3B82F6, #1D4ED8)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <svg width="22" height="22" viewBox="0 0 14 14" fill="white"><path d="M2 1.5L12 7L2 12.5V1.5Z" /></svg>
+        </div>
+        <div style={{ width: '28px', height: '28px', border: '3px solid rgba(59,130,246,0.25)', borderTopColor: '#3B82F6', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+        <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
+      </div>
+    );
+  }
+
+  if (!data || heroItems.length === 0) {
+    return (
+      <div style={{ position: 'absolute', inset: 0, background: '#090B10', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px', textAlign: 'center' }}>
+        <p style={{ color: '#9CA3AF', fontSize: '14px', lineHeight: 1.6 }}>
+          Couldn't reach the server. Pull to refresh, or check your connection.
+        </p>
+      </div>
+    );
+  }
+
+  const hero = heroItems[heroIdx] ?? heroItems[0];
+  const HERO_ITEMS = heroItems;
+  const TRENDING = data.trending;
+  const NEW_RELEASES = data.newReleases;
+  const TOP_RATED = data.topRated;
 
   return (
     <div
@@ -320,12 +367,14 @@ export function HomeScreen({ onSelect, onSearch }: HomeScreenProps) {
 
       {/* Content Rails */}
       <div style={{ marginTop: '8px' }}>
-        <ContentRail
-          title="Continue Watching"
-          items={CONTINUE_WATCHING}
-          onSelect={onSelect}
-          variant="continue"
-        />
+        {continueItems.length > 0 && (
+          <ContentRail
+            title="Continue Watching"
+            items={continueItems}
+            onSelect={onSelect}
+            variant="continue"
+          />
+        )}
 
         <ContentRail
           title="Trending Now"
@@ -353,7 +402,7 @@ export function HomeScreen({ onSelect, onSearch }: HomeScreenProps) {
           variant="wide"
         />
 
-        <GenreGrid onSelect={onSelect} />
+        <GenreGrid onSelect={onSelect} sample={TRENDING[0]} />
       </div>
     </div>
   );
@@ -421,7 +470,7 @@ const GENRE_DATA = [
   { name: 'Mystery', color: '#EC4899', img: 'https://images.unsplash.com/photo-1495581600346-93f223866d0a?w=300&q=80&auto=format&fit=crop' },
 ];
 
-function GenreGrid({ onSelect }: { onSelect: (item: ContentItem) => void }) {
+function GenreGrid({ onSelect, sample }: { onSelect: (item: ContentItem) => void; sample?: ContentItem }) {
   return (
     <div style={{ padding: '0 16px', marginBottom: '16px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
@@ -435,7 +484,7 @@ function GenreGrid({ onSelect }: { onSelect: (item: ContentItem) => void }) {
           <motion.div
             key={g.name}
             whileTap={{ scale: 0.95 }}
-            onClick={() => onSelect(TRENDING[0])}
+            onClick={() => sample && onSelect(sample)}
             style={{
               position: 'relative',
               height: '64px',

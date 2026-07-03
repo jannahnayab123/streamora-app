@@ -1,0 +1,12 @@
+{
+  "appId": "site.everyniche.streamora",
+  "appName": "Streamora",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": true
+  },
+  "server": {
+    "androidScheme": "https",
+    "hostname": "videodownloader.site"
+  }
+}

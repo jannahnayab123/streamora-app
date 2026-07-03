@@ -1,5 +1,6 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { onAuth, signOut } from './supabase';
 import { SplashScreen } from './components/SplashScreen';
 import { OnboardingScreen } from './components/OnboardingScreen';
 import { AuthScreen } from './components/AuthScreen';
@@ -20,6 +21,12 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('home');
   const [selectedItem, setSelectedItem] = useState<ContentItem | null>(null);
   const [playerItem, setPlayerItem] = useState<ContentItem | null>(null);
+  const signedIn = useRef(false);
+
+  // Track auth session; if already logged in, skip auth after splash.
+  useEffect(() => {
+    return onAuth(user => { signedIn.current = !!user; });
+  }, []);
 
   const handleSelect = useCallback((item: ContentItem) => {
     setSelectedItem(item);
@@ -35,7 +42,8 @@ export default function App() {
     setSelectedItem(null);
   }, []);
 
-  const handleLogout = useCallback(() => {
+  const handleLogout = useCallback(async () => {
+    try { await signOut(); } catch (_) {}
     setScreen('auth');
     setSelectedItem(null);
     setPlayerItem(null);
@@ -70,7 +78,7 @@ export default function App() {
         <AnimatePresence mode="wait">
           {screen === 'splash' && (
             <motion.div key="splash" style={{ position: 'absolute', inset: 0, zIndex: 10 }}>
-              <SplashScreen onComplete={() => setScreen('onboarding')} />
+              <SplashScreen onComplete={() => setScreen(signedIn.current ? 'app' : 'onboarding')} />
             </motion.div>
           )}
 

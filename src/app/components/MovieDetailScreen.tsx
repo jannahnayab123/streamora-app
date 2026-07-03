@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import {
   ArrowLeft, Play, Download, Plus, Share2, Star,
   Globe, Clock, Calendar, ChevronRight, Check,
 } from 'lucide-react';
-import { TRENDING, type ContentItem } from './streamora-data';
+import { type ContentItem } from './streamora-data';
+import { getDetails } from '../api';
+import { isInWatchlist, addToWatchlist, removeFromWatchlist } from '../supabase';
 
 interface MovieDetailScreenProps {
   item: ContentItem;
@@ -14,10 +16,45 @@ interface MovieDetailScreenProps {
 
 const TABS = ['Overview', 'Episodes', 'Cast', 'More'];
 
-export function MovieDetailScreen({ item, onBack, onPlay }: MovieDetailScreenProps) {
+export function MovieDetailScreen({ item: baseItem, onBack, onPlay }: MovieDetailScreenProps) {
   const [activeTab, setActiveTab] = useState(0);
   const [inList, setInList] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [item, setItem] = useState<ContentItem>(baseItem);
+
+  useEffect(() => {
+    setItem(baseItem);
+    if (!baseItem.detailPath) return;
+    let alive = true;
+    getDetails(baseItem.detailPath)
+      .then(d => {
+        if (!alive) return;
+        setItem(prev => ({
+          ...prev,
+          cast: d.cast.length ? d.cast : prev.cast,
+          seasons: d.seasons.length || prev.seasons,
+          episodes: d.seasons.reduce((n, s) => n + (s.maxEp || 0), 0) || prev.episodes,
+          description: d.description || prev.description,
+        }));
+      })
+      .catch(() => {});
+    // reflect watchlist state
+    const sid = baseItem.subjectId ?? baseItem.id;
+    isInWatchlist(String(sid)).then(v => { if (alive) setInList(v); }).catch(() => {});
+    return () => { alive = false; };
+  }, [baseItem]);
+
+  const toggleList = async () => {
+    const sid = String(item.subjectId ?? item.id);
+    const next = !inList;
+    setInList(next); // optimistic
+    try {
+      if (next) await addToWatchlist(item);
+      else await removeFromWatchlist(sid);
+    } catch (_) {
+      setInList(!next); // revert on failure (e.g. not signed in)
+    }
+  };
 
   return (
     <motion.div
@@ -201,7 +238,7 @@ export function MovieDetailScreen({ item, onBack, onPlay }: MovieDetailScreenPro
           </motion.button>
           <motion.button
             whileTap={{ scale: 0.92 }}
-            onClick={() => setInList(v => !v)}
+            onClick={toggleList}
             style={{
               width: '50px',
               height: '50px',
@@ -328,15 +365,6 @@ function OverviewTab({ item }: { item: ContentItem }) {
         <ChevronRight size={18} color="#6B7280" style={{ marginLeft: 'auto' }} />
       </div>
 
-      {/* Recommendations */}
-      <span style={{ fontSize: '15px', fontWeight: 600, color: '#fff', display: 'block', marginBottom: '14px' }}>More Like This</span>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px', marginBottom: '24px' }}>
-        {TRENDING.slice(0, 6).map(x => (
-          <div key={x.id} style={{ borderRadius: '12px', overflow: 'hidden', background: '#111827' }}>
-            <img src={x.poster} alt={x.title} style={{ width: '100%', height: '90px', objectFit: 'cover' }} />
-          </div>
-        ))}
-      </div>
     </div>
   );
 }

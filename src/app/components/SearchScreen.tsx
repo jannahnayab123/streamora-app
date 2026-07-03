@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, Mic, X, TrendingUp } from 'lucide-react';
-import { ALL_CONTENT, GENRES, SEARCH_SUGGESTIONS, type ContentItem } from './streamora-data';
+import { GENRES, SEARCH_SUGGESTIONS, type ContentItem } from './streamora-data';
+import { searchContent, getSuggestions } from '../api';
 
 interface SearchScreenProps {
   onSelect: (item: ContentItem) => void;
@@ -10,14 +11,32 @@ interface SearchScreenProps {
 export function SearchScreen({ onSelect }: SearchScreenProps) {
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
+  const [results, setResults] = useState<ContentItem[]>([]);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [loading, setLoading] = useState(false);
+  const debounceRef = useRef<ReturnType<typeof setTimeout>>();
 
-  const results = query.length > 1
-    ? ALL_CONTENT.filter(x => x.title.toLowerCase().includes(query.toLowerCase()) || x.genres.some(g => g.toLowerCase().includes(query.toLowerCase())))
-    : [];
-
-  const suggestions = query.length === 1
-    ? SEARCH_SUGGESTIONS.filter(s => s.toLowerCase().startsWith(query.toLowerCase()))
-    : [];
+  useEffect(() => {
+    const q = query.trim();
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    if (q.length < 2) {
+      setResults([]);
+      setSuggestions([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    debounceRef.current = setTimeout(async () => {
+      const [res, sug] = await Promise.all([
+        searchContent(q, 'all').catch(() => []),
+        getSuggestions(q).catch(() => []),
+      ]);
+      setResults(res);
+      setSuggestions(res.length === 0 ? sug : []);
+      setLoading(false);
+    }, 320);
+    return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
+  }, [query]);
 
   return (
     <div
@@ -89,7 +108,12 @@ export function SearchScreen({ onSelect }: SearchScreenProps) {
       </div>
 
       <AnimatePresence mode="wait">
-        {results.length > 0 ? (
+        {loading ? (
+          <motion.div key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={{ display: 'flex', justifyContent: 'center', padding: '48px 0' }}>
+            <div style={{ width: '26px', height: '26px', border: '3px solid rgba(59,130,246,0.25)', borderTopColor: '#3B82F6', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+            <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
+          </motion.div>
+        ) : results.length > 0 ? (
           <motion.div key="results" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={{ padding: '0 20px' }}>
             <p style={{ fontSize: '13px', color: '#6B7280', marginBottom: '14px' }}>
               {results.length} result{results.length !== 1 ? 's' : ''} for <span style={{ color: '#fff' }}>"{query}"</span>

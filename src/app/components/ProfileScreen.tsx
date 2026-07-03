@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
-  ChevronRight, Crown, Globe, Subtitles, Mic2, Palette, CreditCard,
-  HelpCircle, Flag, Star, LogOut, Bell, Shield, Download, Heart,
-  BookOpen, Moon, ChevronDown,
+  ChevronRight, Crown, Globe, CreditCard,
+  HelpCircle, Flag, Star, LogOut, Bell, Shield, Download,
+  BookOpen, Mic2, Moon,
 } from 'lucide-react';
+import { onAuth, displayName, getWatchlist, getHistory } from '../supabase';
 
 interface ProfileScreenProps {
   onLogout: () => void;
@@ -14,6 +15,20 @@ type SubPage = null | 'language' | 'subtitles' | 'audio' | 'theme' | 'subscripti
 
 export function ProfileScreen({ onLogout }: ProfileScreenProps) {
   const [subPage, setSubPage] = useState<SubPage>(null);
+  const [name, setName] = useState('Guest');
+  const [email, setEmail] = useState('');
+  const [stats, setStats] = useState({ watchlist: 0, downloads: 0, reviews: 0 });
+
+  useEffect(() => {
+    const off = onAuth(u => {
+      setName(displayName(u));
+      setEmail(u?.email || '');
+    });
+    Promise.all([getWatchlist().catch(() => []), getHistory(50).catch(() => [])])
+      .then(([wl, hist]) => setStats({ watchlist: wl.length, downloads: 0, reviews: hist.length }));
+    return off;
+  }, []);
+  const initial = (name || 'G').charAt(0).toUpperCase();
 
   if (subPage === 'subscription') return <SubscriptionPage onBack={() => setSubPage(null)} />;
   if (subPage === 'theme') return <ThemePage onBack={() => setSubPage(null)} />;
@@ -53,7 +68,7 @@ export function ProfileScreen({ onLogout }: ProfileScreenProps) {
                 border: '3px solid rgba(59,130,246,0.4)',
               }}
             >
-              <span style={{ fontSize: '26px', fontWeight: 800, color: '#fff' }}>A</span>
+              <span style={{ fontSize: '26px', fontWeight: 800, color: '#fff' }}>{initial}</span>
             </div>
             <div
               style={{
@@ -75,9 +90,9 @@ export function ProfileScreen({ onLogout }: ProfileScreenProps) {
           </div>
           <div>
             <h1 style={{ fontSize: '18px', fontWeight: 700, color: '#fff', letterSpacing: '-0.2px', fontFamily: 'Inter, sans-serif' }}>
-              Alex Rivera
+              {name}
             </h1>
-            <p style={{ fontSize: '13px', color: '#6B7280', marginTop: '2px' }}>alex@example.com</p>
+            <p style={{ fontSize: '13px', color: '#6B7280', marginTop: '2px' }}>{email || 'Not signed in'}</p>
             <span
               style={{
                 display: 'inline-flex',
@@ -107,9 +122,9 @@ export function ProfileScreen({ onLogout }: ProfileScreenProps) {
           }}
         >
           {[
-            { label: 'Watchlist', value: '24' },
-            { label: 'Downloads', value: '8' },
-            { label: 'Reviews', value: '31' },
+            { label: 'Watchlist', value: String(stats.watchlist) },
+            { label: 'History', value: String(stats.reviews) },
+            { label: 'Downloads', value: String(stats.downloads) },
           ].map(({ label, value }, i) => (
             <div
               key={label}

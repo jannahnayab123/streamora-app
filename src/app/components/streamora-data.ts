@@ -18,6 +18,10 @@ export type ContentItem = {
   episodes?: number;
   progress?: number;
   downloadSize?: string;
+  // ---- live backend fields (populated by api.ts) ----
+  detailPath?: string;
+  subjectId?: string;
+  subjectType?: number;
 };
 
 const u = (id: string, w = 400) =>
