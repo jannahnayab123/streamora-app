@@ -32,16 +32,40 @@ jobs:
       - name: Sync Capacitor Android
         run: npx cap sync android
 
-      - name: Make gradlew executable
-        run: chmod +x android/gradlew
+      - name: Generate signing keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore android/app/streamora.keystore \
+            -alias streamora \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass streamora123 -keypass streamora123 \
+            -dname "CN=Streamora, OU=Mobile, O=Streamora, L=NA, ST=NA, C=US"
 
-      - name: Build debug APK
+      - name: Build release APK (unsigned)
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
 
-      - name: Upload APK
+      - name: Sign & align APK
+        run: |
+          BT=$(ls "$ANDROID_SDK_ROOT/build-tools" | sort -V | tail -1)
+          echo "Using build-tools $BT"
+          IN=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          ALIGNED=android/app/build/outputs/apk/release/streamora-aligned.apk
+          OUT=streamora.apk
+          "$ANDROID_SDK_ROOT/build-tools/$BT/zipalign" -f 4 "$IN" "$ALIGNED"
+          "$ANDROID_SDK_ROOT/build-tools/$BT/apksigner" sign \
+            --ks android/app/streamora.keystore \
+            --ks-key-alias streamora \
+            --ks-pass pass:streamora123 \
+            --key-pass pass:streamora123 \
+            --out "$OUT" "$ALIGNED"
+          "$ANDROID_SDK_ROOT/build-tools/$BT/apksigner" verify "$OUT"
+
+      - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
           name: streamora-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: streamora.apk
           if-no-files-found: warn
